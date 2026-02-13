@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ナンバーマスター</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'Segoe UI', 'Hiragino Sans', sans-serif;
+  background: #1a6b3c;
+  min-height: 100vh;
+  color: #fff;
+  overflow-x: hidden;
+}
+.game-container { max-width: 900px; margin: 0 auto; padding: 15px; }
+h1 { text-align: center; font-size: 1.8em; margin-bottom: 10px; text-shadow: 2px 2px 4px rgba(0,0,0,0.5); }
+
+.info-bar {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 15px; padding: 8px 15px;
+  background: rgba(0,0,0,0.3); border-radius: 10px; font-size: 0.95em;
+}
+.turn-indicator { font-weight: bold; font-size: 1.1em; padding: 4px 12px; border-radius: 20px; }
+.turn-player { background: #2196F3; }
+.turn-cpu { background: #f44336; }
+
+.target-area { text-align: center; margin: 15px 0; padding: 20px; background: rgba(0,0,0,0.25); border-radius: 15px; }
+.target-label { font-size: 1em; opacity: 0.8; margin-bottom: 5px; }
+.target-number { font-size: 3.5em; font-weight: bold; color: #FFD700; text-shadow: 0 0 20px rgba(255,215,0,0.5); line-height: 1.1; }
+
+.hand-area { margin: 10px 0; padding: 10px 15px; background: rgba(0,0,0,0.15); border-radius: 12px; }
+.hand-label { font-size: 0.9em; opacity: 0.7; margin-bottom: 8px; }
+.hand { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; min-height: 100px; }
+
+.card {
+  width: 65px; height: 95px; border-radius: 8px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-weight: bold; cursor: default; transition: all 0.2s; position: relative;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+}
+.card-front { background: #fff; }
+.card-front.red { color: #d32f2f; }
+.card-front.black { color: #222; }
+.card-front.joker-card {
+  background: linear-gradient(135deg, #ff6b6b, #ffd93d, #6bcb77, #4d96ff, #9b59b6);
+  color: #fff; text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+}
+.card-back { background: linear-gradient(135deg, #1565C0, #0D47A1); border: 3px solid #fff; }
+.card-back::after { content: '🂠'; font-size: 2em; opacity: 0.5; }
+.card .suit { font-size: 0.8em; }
+.card .rank { font-size: 1.4em; line-height: 1; }
+.card.selectable { cursor: pointer; }
+.card.selectable:hover { transform: translateY(-8px); box-shadow: 0 8px 16px rgba(0,0,0,0.4); }
+.card.selected { transform: translateY(-12px); box-shadow: 0 0 0 3px #FFD700, 0 8px 16px rgba(0,0,0,0.4); }
+.card.selected::after { content: ''; position: absolute; inset: 0; background: rgba(255,215,0,0.15); border-radius: 6px; }
+.card .select-order {
+  position: absolute; top: -8px; right: -8px;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: #FFD700; color: #333; font-size: 0.75em;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
+
+/* Joker value picker */
+.joker-picker {
+  display: none; text-align: center; margin: 10px 0;
+  padding: 10px; background: rgba(0,0,0,0.3); border-radius: 10px;
+}
+.joker-picker.show { display: block; }
+.joker-picker-label { margin-bottom: 8px; font-size: 0.95em; }
+.joker-values { display: flex; gap: 5px; justify-content: center; flex-wrap: wrap; }
+.joker-val-btn {
+  width: 40px; height: 36px; border: 2px solid rgba(255,255,255,0.3);
+  border-radius: 8px; background: rgba(255,255,255,0.1); color: #fff;
+  font-weight: bold; font-size: 0.95em; cursor: pointer; transition: all 0.2s;
+}
+.joker-val-btn:hover { background: rgba(255,255,255,0.25); }
+.joker-val-btn.picked { border-color: #FFD700; background: rgba(255,215,0,0.3); color: #FFD700; }
+
+/* Operation Panel */
+.operation-panel { display: flex; gap: 10px; justify-content: center; align-items: center; margin: 15px 0; flex-wrap: wrap; }
+.op-btn {
+  width: 50px; height: 50px; border: none; border-radius: 50%;
+  font-size: 1.5em; font-weight: bold; cursor: pointer; transition: all 0.2s; color: #fff;
+}
+.op-btn:hover:not(:disabled) { transform: scale(1.15); }
+.op-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.op-btn.plus { background: #2196F3; }
+.op-btn.minus { background: #9C27B0; }
+.op-btn.times { background: #FF9800; }
+.op-btn.divide { background: #4CAF50; }
+
+.action-btn {
+  padding: 10px 24px; border: none; border-radius: 25px;
+  font-size: 1em; font-weight: bold; cursor: pointer; transition: all 0.2s; color: #fff;
+}
+.action-btn:hover:not(:disabled) { transform: scale(1.05); }
+.action-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.pass-btn { background: #f44336; }
+.reset-btn { background: #607D8B; }
+
+.expression {
+  text-align: center; font-size: 1.3em; min-height: 2em;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  margin: 5px 0; color: #FFD700;
+}
+
+.message-area { text-align: center; padding: 10px; min-height: 3em; display: flex; align-items: center; justify-content: center; }
+.message { padding: 8px 20px; border-radius: 20px; font-size: 1em; animation: fadeIn 0.3s; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; } }
+.msg-success { background: rgba(76,175,80,0.4); }
+.msg-fail { background: rgba(244,67,54,0.4); }
+.msg-info { background: rgba(33,150,243,0.4); }
+.msg-cpu { background: rgba(255,152,0,0.4); }
+
+.select-hint { text-align: center; font-size: 0.85em; opacity: 0.6; margin-top: 4px; }
+
+/* CPU last play */
+.cpu-last-play {
+  display: none; margin: 8px 0; padding: 10px 15px;
+  background: rgba(255,152,0,0.15); border: 1px solid rgba(255,152,0,0.3);
+  border-radius: 10px; text-align: center;
+}
+.cpu-last-play.show { display: block; }
+.cpu-last-play-label { font-size: 0.8em; opacity: 0.6; margin-bottom: 6px; }
+.cpu-last-play-cards { display: flex; gap: 6px; justify-content: center; align-items: center; margin-bottom: 6px; }
+.cpu-last-play-cards .card { width: 50px; height: 72px; font-size: 0.85em; }
+.cpu-last-play-cards .card .rank { font-size: 1.2em; }
+.cpu-last-play-cards .card .suit { font-size: 0.7em; }
+.cpu-last-play-expr { font-size: 0.95em; color: #FFD700; }
+
+.modal-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+  z-index: 100; align-items: center; justify-content: center;
+}
+.modal-overlay.show { display: flex; }
+.modal { background: #2c2c2c; border-radius: 20px; padding: 40px; text-align: center; max-width: 400px; animation: modalIn 0.4s; }
+@keyframes modalIn { from { transform: scale(0.8); opacity: 0; } }
+.modal h2 { font-size: 2em; margin-bottom: 10px; }
+.modal p { margin-bottom: 20px; opacity: 0.8; white-space: pre-line; }
+.modal button {
+  padding: 12px 40px; border: none; border-radius: 25px;
+  font-size: 1.1em; font-weight: bold; cursor: pointer;
+  background: #FFD700; color: #333; transition: transform 0.2s;
+}
+.modal button:hover { transform: scale(1.05); }
+
+.rules-toggle { text-align: center; margin-top: 10px; }
+.rules-toggle button {
+  background: none; border: 1px solid rgba(255,255,255,0.3);
+  color: #fff; padding: 5px 15px; border-radius: 15px; cursor: pointer; font-size: 0.85em;
+}
+.rules-content {
+  display: none; background: rgba(0,0,0,0.3); border-radius: 10px;
+  padding: 15px 20px; margin-top: 10px; font-size: 0.85em; line-height: 1.7; text-align: left;
+}
+.rules-content.show { display: block; }
+</style>
+</head>
+<body>
+
+<div class="game-container">
+  <h1>♠ ナンバーマスター ♥</h1>
+
+  <div class="info-bar">
+    <span>山札: <span id="deckCount">0</span>枚</span>
+    <span class="turn-indicator" id="turnIndicator">あなたのターン</span>
+    <span>あなた: <span id="playerCount">5</span>枚 / CPU: <span id="cpuCount">5</span>枚</span>
+  </div>
+
+  <div class="hand-area">
+    <div class="hand-label">CPU の手札</div>
+    <div class="hand" id="cpuHand"></div>
+  </div>
+
+  <!-- CPU last play -->
+  <div class="cpu-last-play" id="cpuLastPlay">
+    <div class="cpu-last-play-label">CPUの前回プレイ</div>
+    <div class="cpu-last-play-cards" id="cpuLastCards"></div>
+    <div class="cpu-last-play-expr" id="cpuLastExpr"></div>
+  </div>
+
+  <div class="target-area">
+    <div class="target-label">ターゲットナンバー</div>
+    <div class="target-number" id="targetNumber">?</div>
+  </div>
+
+  <div class="message-area">
+    <div class="message msg-info" id="message">カードを2〜3枚選んで計算しよう！</div>
+  </div>
+
+  <div class="expression" id="expression"></div>
+
+  <!-- Joker value picker -->
+  <div class="joker-picker" id="jokerPicker">
+    <div class="joker-picker-label" id="jokerPickerLabel">ジョーカーの数値を選択:</div>
+    <div class="joker-values" id="jokerValues"></div>
+  </div>
+
+  <div class="operation-panel" id="opPanel">
+    <button class="op-btn plus" data-op="+" disabled>＋</button>
+    <button class="op-btn minus" data-op="−" disabled>−</button>
+    <button class="op-btn times" data-op="×" disabled>×</button>
+    <button class="op-btn divide" data-op="÷" disabled>÷</button>
+    <button class="action-btn reset-btn" id="resetBtn" onclick="resetSelection()" style="display:none">選び直す</button>
+    <button class="action-btn pass-btn" id="passBtn" onclick="pass()">パス（1枚引く）</button>
+  </div>
+  <div class="select-hint" id="selectHint"></div>
+
+  <div class="hand-area">
+    <div class="hand-label">あなたの手札</div>
+    <div class="hand" id="playerHand"></div>
+  </div>
+
+  <div class="rules-toggle">
+    <button onclick="toggleRules()">ルール説明</button>
+    <div class="rules-content" id="rules">
+      <b>【ナンバーマスター】</b><br>
+      ・各プレイヤーに5枚配られます（＋ジョーカー1枚入り）<br>
+      ・場の「ターゲットナンバー」を手札の計算で作ります<br>
+      ・手札から <b>2枚または3枚</b> を選択（選んだ順序で計算）<br>
+      ・<b>2枚：</b> カード1 ○ カード2<br>
+      ・<b>3枚：</b> 演算を2回選択 →（カード1 ○ カード2）○ カード3<br>
+      ・成功 → カードを捨てて新ターゲット（連続プレイ可）<br>
+      ・作れない場合は「パス」→ 山札から1枚引いてターン終了<br>
+      ・先に手札を <b>0枚</b> にした方が勝ち！<br><br>
+      <b>カードの数値:</b> A=1, 2~10, J=11, Q=12, K=13<br>
+      <b>ジョーカー:</b> 好きな数（1〜13）として使える<br>
+      <b>割り算:</b> 割り切れる場合のみ有効<br>
+      <b>引き算:</b> 結果の絶対値で判定
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <h2 id="modalTitle"></h2>
+    <p id="modalText"></p>
+    <button onclick="initGame()">もう一度遊ぶ</button>
+  </div>
+</div>
+
+<script>
+const SUITS = ['♠','♥','♦','♣'];
+const RANK_NAMES = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+
+let deck, playerHand, cpuHand, target, selectedCards, isPlayerTurn, gameOver;
+// 3-card step state
+let calcPhase = 'select'; // 'select' | 'op1_done' (waiting for op2, 3-card only)
+let intermediateResult = null;
+let firstOpSym = '';
+// joker values chosen by player
+let jokerValues = {}; // index in selectedCards -> chosen value
+// CPU last play history
+let cpuLastPlayData = null; // { cards: [{suit,rankName,isJoker},...], expr: string } or null
+
+function createDeck() {
+  const d = [];
+  for (let s = 0; s < 4; s++)
+    for (let r = 1; r <= 13; r++)
+      d.push({ suit: SUITS[s], rank: r, rankName: RANK_NAMES[r-1], isJoker: false });
+  // Add 2 Jokers
+  d.push({ suit: '★', rank: 0, rankName: 'JOKER', isJoker: true });
+  d.push({ suit: '★', rank: 0, rankName: 'JOKER', isJoker: true });
+  return shuffle(d);
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function isRed(card) { return card.suit === '♥' || card.suit === '♦'; }
+
+function initGame() {
+  document.getElementById('modal').classList.remove('show');
+  deck = createDeck();
+  playerHand = deck.splice(0, 6);
+  cpuHand = deck.splice(0, 6);
+  resetSelection();
+  isPlayerTurn = true;
+  gameOver = false;
+  cpuLastPlayData = null;
+  target = newTarget();
+  showMessage('カードを2〜3枚選んで計算しよう！', 'info');
+  render();
+}
+
+function newTarget() { return Math.floor(Math.random() * 20) + 1; }
+
+function resetSelection() {
+  selectedCards = [];
+  calcPhase = 'select';
+  intermediateResult = null;
+  firstOpSym = '';
+  jokerValues = {};
+  render();
+}
+
+function getCardValue(card, idx) {
+  if (card.isJoker && jokerValues[idx] !== undefined) return jokerValues[idx];
+  return card.rank;
+}
+
+function hasJokerInSelection() {
+  return selectedCards.some(i => playerHand[i].isJoker);
+}
+
+function allJokersAssigned() {
+  for (let si = 0; si < selectedCards.length; si++) {
+    if (playerHand[selectedCards[si]].isJoker && jokerValues[si] === undefined) return false;
+  }
+  return true;
+}
+
+function render() {
+  renderHand('cpuHand', cpuHand, false);
+  renderHand('playerHand', playerHand, true);
+  document.getElementById('targetNumber').textContent = target;
+  document.getElementById('deckCount').textContent = deck.length;
+  document.getElementById('playerCount').textContent = playerHand.length;
+  document.getElementById('cpuCount').textContent = cpuHand.length;
+
+  const ti = document.getElementById('turnIndicator');
+  ti.textContent = isPlayerTurn ? 'あなたのターン' : 'CPUのターン';
+  ti.className = 'turn-indicator ' + (isPlayerTurn ? 'turn-player' : 'turn-cpu');
+
+  const n = selectedCards.length;
+  const ready = (n === 2 || n === 3) && allJokersAssigned();
+  const needOp = ready && isPlayerTurn && calcPhase !== 'done';
+
+  document.querySelectorAll('.op-btn').forEach(b => b.disabled = !needOp);
+  document.getElementById('passBtn').disabled = !isPlayerTurn;
+  document.getElementById('resetBtn').style.display = (n > 0 && isPlayerTurn) ? '' : 'none';
+
+  renderCpuLastPlay();
+  renderJokerPicker();
+  renderExpression();
+  renderHint();
+
+  // Wire op buttons
+  document.querySelectorAll('.op-btn').forEach(b => {
+    b.onclick = () => operate(b.dataset.op);
+  });
+}
+
+function renderHand(id, hand, isPlayer) {
+  const el = document.getElementById(id);
+  el.innerHTML = '';
+  hand.forEach((card, i) => {
+    const div = document.createElement('div');
+    if (isPlayer) {
+      const colorClass = card.isJoker ? 'joker-card' : (isRed(card) ? 'red' : 'black');
+      div.className = `card card-front ${colorClass}`;
+      const selIdx = selectedCards.indexOf(i);
+      const isSelected = selIdx >= 0;
+      if (calcPhase === 'select') {
+        div.classList.add('selectable');
+        div.onclick = () => toggleSelect(i);
+      }
+      if (isSelected) {
+        div.classList.add('selected');
+        const orderBadge = document.createElement('div');
+        orderBadge.className = 'select-order';
+        orderBadge.textContent = selIdx + 1;
+        div.appendChild(orderBadge);
+        if (calcPhase === 'select') div.onclick = () => toggleSelect(i);
+      }
+      if (card.isJoker) {
+        div.innerHTML += `<span class="suit">★</span><span class="rank" style="font-size:0.75em">JKR</span><span class="suit">★</span>`;
+      } else {
+        div.innerHTML += `<span class="suit">${card.suit}</span><span class="rank">${card.rankName}</span><span class="suit">${card.suit}</span>`;
+      }
+    } else {
+      div.className = 'card card-back';
+    }
+    el.appendChild(div);
+  });
+}
+
+function toggleSelect(i) {
+  if (!isPlayerTurn || gameOver || calcPhase !== 'select') return;
+  const idx = selectedCards.indexOf(i);
+  if (idx >= 0) {
+    selectedCards.splice(idx, 1);
+    // Rebuild joker values
+    rebuildJokerValues(idx);
+  } else if (selectedCards.length < 3) {
+    selectedCards.push(i);
+  }
+  render();
+}
+
+function rebuildJokerValues(removedIdx) {
+  const newJV = {};
+  let ni = 0;
+  for (let si = 0; si < selectedCards.length + 1; si++) {
+    if (si === removedIdx) continue;
+    if (jokerValues[si] !== undefined) newJV[ni] = jokerValues[si];
+    ni++;
+  }
+  jokerValues = newJV;
+}
+
+function renderCpuLastPlay() {
+  const el = document.getElementById('cpuLastPlay');
+  const cardsEl = document.getElementById('cpuLastCards');
+  const exprEl = document.getElementById('cpuLastExpr');
+  if (!cpuLastPlayData) { el.classList.remove('show'); return; }
+
+  el.classList.add('show');
+  cardsEl.innerHTML = '';
+  cpuLastPlayData.cards.forEach(card => {
+    const div = document.createElement('div');
+    const colorClass = card.isJoker ? 'joker-card' : (card.suit === '♥' || card.suit === '♦' ? 'red' : 'black');
+    div.className = `card card-front ${colorClass}`;
+    if (card.isJoker) {
+      div.innerHTML = `<span class="suit">★</span><span class="rank" style="font-size:0.65em">JKR</span><span class="suit">★</span>`;
+    } else {
+      div.innerHTML = `<span class="suit">${card.suit}</span><span class="rank">${card.rankName}</span><span class="suit">${card.suit}</span>`;
+    }
+    cardsEl.appendChild(div);
+  });
+  exprEl.textContent = cpuLastPlayData.expr;
+}
+
+function renderJokerPicker() {
+  const picker = document.getElementById('jokerPicker');
+  const valContainer = document.getElementById('jokerValues');
+  const label = document.getElementById('jokerPickerLabel');
+
+  if (!isPlayerTurn || calcPhase !== 'select') { picker.classList.remove('show'); return; }
+
+  // Find first unassigned joker in selection
+  let jokerIdx = -1;
+  for (let si = 0; si < selectedCards.length; si++) {
+    if (playerHand[selectedCards[si]].isJoker && jokerValues[si] === undefined) {
+      jokerIdx = si;
+      break;
+    }
+  }
+  if (jokerIdx === -1) { picker.classList.remove('show'); return; }
+
+  picker.classList.add('show');
+  label.textContent = `ジョーカー（${jokerIdx+1}枚目）の数値を選択:`;
+  valContainer.innerHTML = '';
+  for (let v = 1; v <= 13; v++) {
+    const btn = document.createElement('button');
+    btn.className = 'joker-val-btn';
+    btn.textContent = RANK_NAMES[v-1];
+    btn.onclick = () => { jokerValues[jokerIdx] = v; render(); };
+    valContainer.appendChild(btn);
+  }
+}
+
+function renderExpression() {
+  const el = document.getElementById('expression');
+  const n = selectedCards.length;
+  if (n === 0) { el.innerHTML = ''; return; }
+
+  const names = selectedCards.map((ci, si) => {
+    const card = playerHand[ci];
+    if (card.isJoker) {
+      return jokerValues[si] !== undefined ? `JKR(${RANK_NAMES[jokerValues[si]-1]})` : 'JKR(?)';
+    }
+    return card.rankName;
+  });
+
+  if (calcPhase === 'select') {
+    if (n === 1) el.innerHTML = `${names[0]} <span style="opacity:0.4">… = ${target}</span>`;
+    else if (n === 2) el.innerHTML = `${names[0]} <span style="opacity:0.4">○</span> ${names[1]} <span style="opacity:0.4">= ${target}</span>`;
+    else el.innerHTML = `( ${names[0]} <span style="opacity:0.4">○</span> ${names[1]} ) <span style="opacity:0.4">○</span> ${names[2]} <span style="opacity:0.4">= ${target}</span>`;
+  } else if (calcPhase === 'op1_done') {
+    el.innerHTML = `( ${names[0]} ${firstOpSym} ${names[1]} ) = ${intermediateResult}  → <span style="opacity:0.8">${intermediateResult}</span> <span style="opacity:0.4">○</span> ${names[2]} <span style="opacity:0.4">= ${target}</span>`;
+  }
+}
+
+function renderHint() {
+  const hint = document.getElementById('selectHint');
+  const n = selectedCards.length;
+  if (calcPhase === 'op1_done') { hint.textContent = '2つ目の演算を選んでください'; return; }
+  if (!allJokersAssigned() && n >= 2) { hint.textContent = 'ジョーカーの数値を決めてください'; return; }
+  if (n === 0) hint.textContent = 'カードを2枚 or 3枚選択（順番通りに計算）';
+  else if (n === 1) hint.textContent = 'あと1〜2枚選んでください';
+  else if (n === 2) hint.textContent = '演算ボタンで計算 ／ もう1枚追加も可';
+  else hint.textContent = '1つ目の演算を選んでください';
+}
+
+function operate(op) {
+  if (!isPlayerTurn || gameOver) return;
+  const n = selectedCards.length;
+  if (!allJokersAssigned()) return;
+
+  if (n === 2 && calcPhase === 'select') {
+    // 2-card: single operation
+    const a = getCardValue(playerHand[selectedCards[0]], 0);
+    const b = getCardValue(playerHand[selectedCards[1]], 1);
+    const result = calc(a, b, op);
+    if (result === null) { showMessage('割り切れません！', 'fail'); return; }
+    const names = exprNames();
+    if (result === target) {
+      removeSelectedCards(playerHand);
+      showMessage(`${names[0]} ${op} ${names[1]} = ${result} → 正解！`, 'success');
+      afterPlayerSuccess();
+    } else {
+      showMessage(`${names[0]} ${op} ${names[1]} = ${result} → ターゲットは ${target}`, 'fail');
+    }
+  } else if (n === 3 && calcPhase === 'select') {
+    // 3-card step 1: first two cards
+    const a = getCardValue(playerHand[selectedCards[0]], 0);
+    const b = getCardValue(playerHand[selectedCards[1]], 1);
+    const result = calc(a, b, op);
+    if (result === null) { showMessage('割り切れません！', 'fail'); return; }
+    intermediateResult = result;
+    firstOpSym = op;
+    calcPhase = 'op1_done';
+    const names = exprNames();
+    showMessage(`( ${names[0]} ${op} ${names[1]} ) = ${result}  → 次の演算を選択`, 'info');
+    render();
+  } else if (n === 3 && calcPhase === 'op1_done') {
+    // 3-card step 2: intermediate ○ card3
+    const c = getCardValue(playerHand[selectedCards[2]], 2);
+    const result = calc(intermediateResult, c, op);
+    if (result === null) { showMessage('割り切れません！', 'fail'); return; }
+    const names = exprNames();
+    const fullExpr = `( ${names[0]} ${firstOpSym} ${names[1]} ) ${op} ${names[2]}`;
+    if (result === target) {
+      removeSelectedCards(playerHand);
+      showMessage(`${fullExpr} = ${result} → 正解！`, 'success');
+      afterPlayerSuccess();
+    } else {
+      showMessage(`${fullExpr} = ${result} → ターゲットは ${target}`, 'fail');
+      calcPhase = 'select';
+      intermediateResult = null;
+      render();
+    }
+  }
+}
+
+function calc(a, b, op) {
+  switch(op) {
+    case '+': return a + b;
+    case '−': return Math.abs(a - b);
+    case '×': return a * b;
+    case '÷':
+      if (b !== 0 && a % b === 0) return a / b;
+      return null;
+  }
+}
+
+function exprNames() {
+  return selectedCards.map((ci, si) => {
+    const card = playerHand[ci];
+    if (card.isJoker) return `JKR(${RANK_NAMES[jokerValues[si]-1]})`;
+    return card.rankName;
+  });
+}
+
+function removeSelectedCards(hand) {
+  const indices = [...selectedCards].sort((a,b) => b - a);
+  indices.forEach(i => hand.splice(i, 1));
+  selectedCards = [];
+  calcPhase = 'select';
+  intermediateResult = null;
+  jokerValues = {};
+}
+
+function afterPlayerSuccess() {
+  if (playerHand.length === 0) { render(); endGame(true); return; }
+  target = newTarget();
+  calcPhase = 'select';
+  intermediateResult = null;
+  jokerValues = {};
+  render();
+}
+
+function pass() {
+  if (!isPlayerTurn || gameOver) return;
+  if (deck.length > 0) {
+    playerHand.push(deck.pop());
+    showMessage('パス！山札から1枚引きました', 'info');
+  } else {
+    showMessage('パス！（山札なし）', 'info');
+  }
+  selectedCards = [];
+  calcPhase = 'select';
+  intermediateResult = null;
+  jokerValues = {};
+  isPlayerTurn = false;
+  render();
+  setTimeout(cpuTurn, 1000);
+}
+
+// --- CPU ---
+const CPU_OPS = [
+  { sym: '+', fn: (a,b) => a + b },
+  { sym: '−', fn: (a,b) => a - b },
+  { sym: '×', fn: (a,b) => a * b },
+  { sym: '÷', fn: (a,b) => (b !== 0 && a % b === 0) ? a / b : null },
+];
+
+function cpuTurn() {
+  if (gameOver) return;
+  showMessage('CPUが考えています...', 'cpu');
+  render();
+  setTimeout(cpuPlay, 1200);
+}
+
+function cpuGetRank(card) { return card.rank; } // joker=0
+
+function cpuPlay() {
+  if (gameOver) return;
+
+  // For joker, try all values 1-13
+  function possibleRanks(card) {
+    if (card.isJoker) return [1,2,3,4,5,6,7,8,9,10,11,12,13];
+    return [card.rank];
+  }
+
+  // Try 3-card first
+  if (cpuHand.length >= 3) {
+    for (let i = 0; i < cpuHand.length; i++) {
+      for (let j = i+1; j < cpuHand.length; j++) {
+        for (let k = j+1; k < cpuHand.length; k++) {
+          // Try all permutations of these 3 cards
+          const perms = [[i,j,k],[i,k,j],[j,i,k],[j,k,i],[k,i,j],[k,j,i]];
+          for (const [pi,pj,pk] of perms) {
+            for (const va of possibleRanks(cpuHand[pi])) {
+              for (const vb of possibleRanks(cpuHand[pj])) {
+                for (const vc of possibleRanks(cpuHand[pk])) {
+                  for (const op1 of CPU_OPS) {
+                    const r1 = op1.fn(va, vb);
+                    if (r1 === null) continue;
+                    for (const op2 of CPU_OPS) {
+                      const r2 = op2.fn(r1, vc);
+                      if (r2 === target) {
+                        const na = cpuHand[pi].isJoker ? `JKR(${RANK_NAMES[va-1]})` : cpuHand[pi].rankName;
+                        const nb = cpuHand[pj].isJoker ? `JKR(${RANK_NAMES[vb-1]})` : cpuHand[pj].rankName;
+                        const nc = cpuHand[pk].isJoker ? `JKR(${RANK_NAMES[vc-1]})` : cpuHand[pk].rankName;
+                        cpuLastPlayData = {
+                          cards: [cpuHand[pi], cpuHand[pj], cpuHand[pk]].map(c => ({suit:c.suit, rankName:c.rankName, isJoker:c.isJoker})),
+                          expr: `(${na} ${op1.sym} ${nb}) ${op2.sym} ${nc} = ${target}`
+                        };
+                        [k,j,i].forEach(idx => cpuHand.splice(idx, 1));
+                        showMessage(`CPU: (${na} ${op1.sym} ${nb}) ${op2.sym} ${nc} = ${target} → 3枚消し！`, 'cpu');
+                        if (cpuHand.length === 0) { render(); endGame(false); return; }
+                        target = newTarget(); render();
+                        setTimeout(cpuPlay, 1200);
+                        return;
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Try 2-card
+  for (let i = 0; i < cpuHand.length; i++) {
+    for (let j = i+1; j < cpuHand.length; j++) {
+      for (const [ci,cj] of [[i,j],[j,i]]) {
+        for (const va of possibleRanks(cpuHand[ci])) {
+          for (const vb of possibleRanks(cpuHand[cj])) {
+            for (const op of CPU_OPS) {
+              const r = op.fn(va, vb);
+              if (r === target) {
+                const na = cpuHand[ci].isJoker ? `JKR(${RANK_NAMES[va-1]})` : cpuHand[ci].rankName;
+                const nb = cpuHand[cj].isJoker ? `JKR(${RANK_NAMES[vb-1]})` : cpuHand[cj].rankName;
+                cpuLastPlayData = {
+                  cards: [cpuHand[ci], cpuHand[cj]].map(c => ({suit:c.suit, rankName:c.rankName, isJoker:c.isJoker})),
+                  expr: `${na} ${op.sym} ${nb} = ${target}`
+                };
+                cpuHand.splice(j, 1); cpuHand.splice(i, 1);
+                showMessage(`CPU: ${na} ${op.sym} ${nb} = ${target} → 成功！`, 'cpu');
+                if (cpuHand.length === 0) { render(); endGame(false); return; }
+                target = newTarget(); render();
+                setTimeout(cpuPlay, 1200);
+                return;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Pass
+  cpuLastPlayData = { cards: [], expr: 'パス（1枚引いた）' };
+  if (deck.length > 0) {
+    cpuHand.push(deck.pop());
+    showMessage('CPUはパス！1枚引きました', 'cpu');
+  } else {
+    cpuLastPlayData = { cards: [], expr: 'パス（山札なし）' };
+    showMessage('CPUはパス！（山札なし）', 'cpu');
+  }
+  isPlayerTurn = true;
+  render();
+}
+
+function endGame(playerWin) {
+  gameOver = true;
+  document.getElementById('modalTitle').textContent = playerWin ? '🎉 あなたの勝ち！' : '😤 CPUの勝ち...';
+  let msg;
+  if (playerWin) {
+    msg = '見事すべてのカードを使い切りました！';
+  } else {
+    msg = 'CPUが先にカードを使い切りました。';
+    if (cpuLastPlayData && cpuLastPlayData.expr) {
+      msg += '\n決め手: ' + cpuLastPlayData.expr;
+    }
+  }
+  document.getElementById('modalText').textContent = msg;
+  document.getElementById('modal').classList.add('show');
+}
+
+function showMessage(text, type) {
+  const el = document.getElementById('message');
+  el.textContent = text;
+  el.className = `message msg-${type}`;
+}
+
+function toggleRules() { document.getElementById('rules').classList.toggle('show'); }
+
+initGame();
+</script>
+</body>
+</html>
